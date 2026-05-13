@@ -1,0 +1,27 @@
+[
+  {
+    "series": "resolute",
+    "period": "last 3 months",
+    "cve_count": 2
+  },
+  {
+    "series": "questing",
+    "period": "last 3 months",
+    "cve_count": 66
+  },
+  {
+    "series": "noble",
+    "period": "last 3 months",
+    "cve_count": 389
+  },
+  {
+    "series": "jammy",
+    "period": "last 3 months",
+    "cve_count": 123
+  },
+  {
+    "series": "focal",
+    "period": "last 3 months",
+    "cve_count": 13
+  }
+]
