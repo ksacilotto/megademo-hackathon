@@ -1,0 +1,10 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "git-kernel-series": {
+      "type": "local",
+      "command": ["python3", "/project/git-mcp-server.py"],
+      "enabled": true
+    }
+  }
+}
