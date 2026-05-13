@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ubuntu Kernel CVE Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0f1117;
+    color: #e1e4e8;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2rem;
+  }
+  h1 {
+    font-size: 1.75rem;
+    font-weight: 600;
+    margin-bottom: 0.25rem;
+    color: #f0f6fc;
+  }
+  .subtitle { color: #8b949e; font-size: 0.9rem; margin-bottom: 1.5rem; }
+  .card {
+    background: #161b22;
+    border: 1px solid #30363d;
+    border-radius: 8px;
+    padding: 1.5rem;
+    width: 100%;
+    max-width: 900px;
+  }
+  .chart-wrapper {
+    position: relative;
+    width: 100%;
+    height: 400px;
+  }
+  .filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+    align-items: center;
+    justify-content: center;
+  }
+  .filter-label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    cursor: pointer;
+    padding: 0.35rem 0.75rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    color: #c9d1d9;
+    transition: all 0.15s;
+    user-select: none;
+  }
+  .filter-label:hover { border-color: #58a6ff; background: #1c2128; }
+  .filter-label input { accent-color: #58a6ff; cursor: pointer; }
+  .toggle-btn {
+    font-size: 0.8rem;
+    padding: 0.3rem 0.75rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #21262d;
+    color: #c9d1d9;
+    cursor: pointer;
+    transition: all 0.15s;
+  }
+  .toggle-btn:hover { border-color: #58a6ff; background: #1c2128; }
+  .stats {
+    display: flex;
+    gap: 1.5rem;
+    margin-top: 1.5rem;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .stat {
+    text-align: center;
+    padding: 0.5rem 1rem;
+    border: 1px solid #30363d;
+    border-radius: 6px;
+    background: #0d1117;
+  }
+  .stat-value { font-size: 1.5rem; font-weight: 700; color: #58a6ff; }
+  .stat-label { font-size: 0.75rem; color: #8b949e; }
+  .error { color: #f85149; text-align: center; padding: 1rem; display: none; }
+</style>
+</head>
+<body>
+<h1>Ubuntu Kernel CVE Dashboard</h1>
+<p class="subtitle">CVEs fixed per series &mdash; last 3 months</p>
+
+<div class="card">
+  <div class="chart-wrapper">
+    <canvas id="cveChart"></canvas>
+  </div>
+  <div id="filters" class="filters"></div>
+  <div class="stats" id="stats"></div>
+  <div class="error" id="error"></div>
+</div>
+
+<script>
+const FALLBACK_DATA = [
+  {"series":"resolute","period":"last 3 months","cve_count":2},
+  {"series":"questing","period":"last 3 months","cve_count":66},
+  {"series":"noble","period":"last 3 months","cve_count":389},
+  {"series":"jammy","period":"last 3 months","cve_count":123},
+  {"series":"focal","period":"last 3 months","cve_count":13}
+];
+
+const COLORS = [
+  '#58a6ff', '#7ee787', '#f0883e', '#f85149', '#bc8cff',
+  '#ffa198', '#a5d6ff', '#d2a8ff', '#ff7b72', '#79c0ff'
+];
+
+let chart = null;
+let allData = [];
+let visibleSeries = new Set();
+
+async function loadData() {
+  try {
+    const res = await fetch('cves.json');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    allData = await res.json();
+  } catch (e) {
+    document.getElementById('error').style.display = 'block';
+    document.getElementById('error').textContent =
+      'Could not load cves.json. Showing embedded fallback data. Place cves.json alongside this file and serve via HTTP.';
+    allData = FALLBACK_DATA;
+  }
+  allData.forEach(d => visibleSeries.add(d.series));
+  buildUI();
+  render();
+}
+
+function buildUI() {
+  const container = document.getElementById('filters');
+  container.innerHTML = '';
+
+  allData.forEach(d => {
+    const label = document.createElement('label');
+    label.className = 'filter-label';
+    const cb = document.createElement('input');
+    cb.type = 'checkbox';
+    cb.checked = true;
+    cb.addEventListener('change', () => {
+      if (cb.checked) visibleSeries.add(d.series);
+      else visibleSeries.delete(d.series);
+      render();
+    });
+    label.appendChild(cb);
+    label.appendChild(document.createTextNode(d.series));
+    container.appendChild(label);
+  });
+
+  const sep = document.createElement('span');
+  sep.textContent = '|';
+  sep.style.color = '#30363d';
+  container.appendChild(sep);
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.className = 'toggle-btn';
+  toggleBtn.textContent = 'Toggle All';
+  toggleBtn.addEventListener('click', () => {
+    const cbs = container.querySelectorAll('input[type="checkbox"]');
+    const allOn = visibleSeries.size === allData.length;
+    if (allOn) {
+      visibleSeries.clear();
+      cbs.forEach(cb => cb.checked = false);
+    } else {
+      allData.forEach(d => visibleSeries.add(d.series));
+      cbs.forEach(cb => cb.checked = true);
+    }
+    render();
+  });
+  container.appendChild(toggleBtn);
+}
+
+function render() {
+  const filtered = allData.filter(d => visibleSeries.has(d.series));
+
+  updateStats(filtered);
+
+  const labels = filtered.map(d => d.series);
+  const values = filtered.map(d => d.cve_count);
+  const colors = filtered.map((_, i) => COLORS[i % COLORS.length]);
+
+  if (chart) chart.destroy();
+
+  const ctx = document.getElementById('cveChart').getContext('2d');
+  chart = new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{
+        label: 'CVEs Fixed',
+        data: values,
+        backgroundColor: colors.map(c => c + '99'),
+        borderColor: colors,
+        borderWidth: 1.5,
+        borderRadius: 4,
+        borderSkipped: false
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#21262d',
+          titleColor: '#f0f6fc',
+          bodyColor: '#c9d1d9',
+          borderColor: '#30363d',
+          borderWidth: 1,
+          padding: 10,
+          callbacks: {
+            label: ctx => `${ctx.parsed.y} CVEs fixed`
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { color: '#8b949e', font: { size: 13 } },
+          grid: { color: '#21262d' },
+          border: { color: '#30363d' }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: '#8b949e', stepSize: Math.max(1, Math.ceil(Math.max(...values, 1) / 8)) },
+          grid: { color: '#21262d' },
+          border: { color: '#30363d' },
+          title: { display: true, text: 'Number of CVEs', color: '#8b949e' }
+        }
+      }
+    }
+  });
+}
+
+function updateStats(filtered) {
+  const total = filtered.reduce((s, d) => s + d.cve_count, 0);
+  document.getElementById('stats').innerHTML = `
+    <div class="stat">
+      <div class="stat-value">${filtered.length}</div>
+      <div class="stat-label">Series shown</div>
+    </div>
+    <div class="stat">
+      <div class="stat-value">${total}</div>
+      <div class="stat-label">Total CVEs</div>
+    </div>
+  `;
+}
+
+loadData();
+</script>
+</body>
+</html>
